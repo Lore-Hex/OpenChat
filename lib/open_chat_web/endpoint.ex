@@ -7,11 +7,34 @@ defmodule OpenChatWeb.Endpoint do
 
   plug(:cors)
   plug(:security_headers)
+  plug(:collapse_duplicate_version)
   plug(:instrument_request)
   plug(:parse_body)
 
   plug(:match)
   plug(:dispatch)
+
+  # The CometChat iOS SDK is inconsistent about the API-version prefix: it uses
+  # the configured host verbatim for the login call but ALSO prepends
+  # chatAPIVersion for message calls. With a host that already carries the
+  # version — which is how the SDK is normally configured against a self-hosted
+  # backend — message fetches arrive as "/v3.0/v3.0/users/.../messages", match
+  # nothing, and return 404. The SDK's fetch callback then never fires, so the
+  # client hangs rather than reporting an error.
+  #
+  # Collapsing a doubled leading version segment makes both shapes resolve to
+  # the same route, which is cheaper than requiring every client to be
+  # configured with a bare host. Idempotent for any well-formed single-version
+  # path.
+  defp collapse_duplicate_version(conn, _opts) do
+    case conn.path_info do
+      [version, version | rest] when version in ["v3.0", "v3"] ->
+        %{conn | path_info: [version | rest]}
+
+      _ ->
+        conn
+    end
+  end
 
   get "/health" do
     send_resp(conn, 200, "ok")
