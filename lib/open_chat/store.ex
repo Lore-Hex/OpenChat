@@ -1939,7 +1939,16 @@ defmodule OpenChat.Store do
       "authToken" => token,
       "jwt" => jwt_for(user, token),
       "fat" => token,
-      "wsChannel" => "user_#{user["uid"]}",
+      # No wsChannel. The CometChat iOS SDK force unwraps this field while
+      # decoding the login response and traps on our value, killing the app
+      # with a SIGTRAP inside CometChat.loginCallToServerWith — on a URLSession
+      # completion queue, before the login callback can fire, so from the app it
+      # looks like login hangs forever rather than fails.
+      #
+      # Nothing reads it: the JS SDK ignores the field, and the socket channel
+      # is assigned server-side at WS auth. Clean-device bisection showed
+      # absence is the safe shape (present = dead before the login callback,
+      # absent = LOGIN OK).
       "settings" => Config.settings()
     })
   end
